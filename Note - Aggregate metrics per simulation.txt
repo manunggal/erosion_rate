@@ -1,0 +1,79 @@
+1. Aggregate metrics per simulation cycle
+Group the data by simulation_cycle (assuming this is tracked) and calculate summary statistics for each cycle.
+
+Example:
+
+# Add a 'simulation_cycle' column to distinguish cycles if not already present
+boosting_metrics_df['simulation_cycle'] = boosting_metrics_df.index // 49  # Example: Assuming 49 rows per cycle
+
+# Aggregate per simulation cycle
+per_cycle_aggregation = boosting_metrics_df.groupby(['simulation_cycle', 'well', 'difference_group']).agg(
+    avg_rate_diff=('rate_difference', 'mean'),
+    avg_duration=('duration', 'mean'),
+    boosting_periods=('rate_difference', 'count')  # Number of boosting periods in this group
+).reset_index()
+
+This produces a summary for each simulation_cycle broken down by well and difference_group.
+
+2. Global aggregation across simulation cycle
+summary statistic:
+
+cycle_summary = per_cycle_aggregation.groupby(['well', 'difference_group']).agg(
+    avg_rate_diff_mean=('avg_rate_diff', 'mean'),
+    avg_rate_diff_std=('avg_rate_diff', 'std'),
+    avg_duration_mean=('avg_duration', 'mean'),
+    avg_duration_std=('avg_duration', 'std'),
+    total_boosting_periods=('boosting_periods', 'sum')  # Total boosting periods across cycles
+).reset_index()
+
+
+Distribution insight
+quantiles = per_cycle_aggregation.groupby(['well', 'difference_group'])['avg_rate_diff'].quantile([0.25, 0.5, 0.75]).unstack()
+
+
+
+3. Proposed Aggregation for Flow Rate
+
+flowrate_aggregation = boosting_metrics_df.groupby(['simulation_cycle', 'well', 'difference_group']).agg(
+    avg_actual_flowrate=('actual_prod_rate', 'mean'),         # Mean flow rate
+    std_actual_flowrate=('actual_prod_rate', 'std'),          # Std deviation of flow rate
+    max_actual_flowrate=('actual_prod_rate', 'max'),          # Maximum flow rate
+    min_actual_flowrate=('actual_prod_rate', 'min'),          # Minimum flow rate
+    P5_actual_flowrate=('actual_prod_rate', lambda x: np.percentile(x, 5)),  # 5th percentile
+    P95_actual_flowrate=('actual_prod_rate', lambda x: np.percentile(x, 95)),  # 95th percentile
+    weighted_avg_actual_flowrate=(
+        lambda x: (x * boosting_metrics_df['duration']).sum() / boosting_metrics_df['duration'].sum()
+    )
+).reset_index()
+
+
+
+# Aggregate flowrate and boosting metrics per simulation cycle
+per_cycle_aggregation = boosting_metrics_df.groupby(['simulation_cycle', 'well', 'difference_group']).agg(
+    avg_rate_diff=('rate_difference', 'mean'),
+    std_rate_diff=('rate_difference', 'std'),
+    avg_duration=('duration', 'mean'),
+    std_duration=('duration', 'std'),
+    total_boosting_periods=('rate_difference', 'count'),  # Number of boosting periods
+    avg_actual_flowrate=('actual_prod_rate', 'mean'),     # Mean flowrate
+    std_actual_flowrate=('actual_prod_rate', 'std'),      # Std dev of flowrate
+    max_actual_flowrate=('actual_prod_rate', 'max'),      # Max flowrate
+    min_actual_flowrate=('actual_prod_rate', 'min'),      # Min flowrate
+    P5_actual_flowrate=('actual_prod_rate', lambda x: np.percentile(x, 5)),   # 5th percentile flowrate
+    P95_actual_flowrate=('actual_prod_rate', lambda x: np.percentile(x, 95))  # 95th percentile flowrate
+).reset_index()
+
+# Aggregate across all simulation cycles
+cycle_summary = per_cycle_aggregation.groupby(['well', 'difference_group']).agg(
+    avg_rate_diff_mean=('avg_rate_diff', 'mean'),
+    avg_rate_diff_std=('avg_rate_diff', 'std'),
+    avg_duration_mean=('avg_duration', 'mean'),
+    avg_duration_std=('avg_duration', 'std'),
+    total_boosting_periods=('total_boosting_periods', 'sum'),  # Sum of boosting periods
+    avg_actual_flowrate_mean=('avg_actual_flowrate', 'mean'),  # Mean of mean flowrates across cycles
+    avg_actual_flowrate_std=('avg_actual_flowrate', 'std'),    # Std dev of mean flowrates across cycles
+    max_actual_flowrate_max=('max_actual_flowrate', 'max'),    # Overall max flowrate
+    min_actual_flowrate_min=('min_actual_flowrate', 'min'),    # Overall min flowrate
+    P5_actual_flowrate_mean=('P5_actual_flowrate', 'mean'),    # Mean of 5th percentiles
+    P95_actual_flowrate_mean=('P95_actual_flowrate', 'mean')   # Mean of 95th percentiles
+).reset_index()
